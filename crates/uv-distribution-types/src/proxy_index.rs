@@ -28,6 +28,15 @@ pub enum ProxyUpstreamIndex {
 }
 
 impl ProxyUpstreamIndex {
+    /// Whether this selector refers to the given Simple API index.
+    pub fn matches(&self, index: &Index) -> bool {
+        index.format == IndexFormat::Simple
+            && match self {
+                Self::Name(name) => index.name.as_ref() == Some(name),
+                Self::Url(url) => index.url().is_same_index(url),
+            }
+    }
+
     /// Compare upstream selectors, resolving a name and a URL against `locations`
     /// to check that both the index and its artifact base match.
     pub fn is_same_index(&self, other: &Self, locations: &IndexLocations) -> bool {
@@ -395,14 +404,10 @@ impl IndexRoute {
 impl IndexLocations {
     /// Resolve the upstream, including implicit PyPI if it is the active default.
     fn resolve_proxy_target(&self, target: &ProxyUpstreamIndex) -> Option<&Index> {
+        let matches = |index: &&Index| target.matches(index);
         match target {
-            ProxyUpstreamIndex::Name(name) => self.configured_indexes().find(|index| {
-                index.format == IndexFormat::Simple && index.name.as_ref() == Some(name)
-            }),
-            ProxyUpstreamIndex::Url(url) => {
-                let matches = |index: &&Index| {
-                    index.format == IndexFormat::Simple && index.url().is_same_index(url)
-                };
+            ProxyUpstreamIndex::Name(_) => self.configured_indexes().find(matches),
+            ProxyUpstreamIndex::Url(_) => {
                 // Only the active default is eligible, even if other defaults are configured.
                 let upstream = self
                     .configured_indexes()
